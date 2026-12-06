@@ -35,7 +35,10 @@ _k32.CreateEventW.restype = ctypes.c_void_p
 _k32.OpenEventW.restype = ctypes.c_void_p
 _k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
 _k32.SetEvent.argtypes = [ctypes.c_void_p]
-_u32.FindWindowW.restype = ctypes.c_void_p
+_u32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]
+_u32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+_u32.GetWindowThreadProcessId.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+_u32.EnumWindows.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
 _u32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 _u32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
 _u32.LoadImageW.restype = ctypes.c_void_p
@@ -103,7 +106,28 @@ class App:
 
 	# ── window ──
 	def _hwnd(self):
-		return _u32.FindWindowW(None, TITLE)
+		"""Our window only: titled TITLE *and* owned by a process of our browser profile.
+		(Matching on the title alone can grab a stale/foreign window.)"""
+		key = self._profile().lower()
+		found = []
+
+		@ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+		def cb(hwnd, _):
+			buf = ctypes.create_unicode_buffer(256)
+			_u32.GetWindowTextW(hwnd, buf, 256)
+			if buf.value == TITLE and _u32.IsWindowVisible(hwnd):
+				pid = ctypes.c_ulong(0)
+				_u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+				try:
+					if key in " ".join(psutil.Process(pid.value).cmdline()).lower():
+						found.append(hwnd)
+						return False
+				except Exception:
+					pass
+			return True
+
+		_u32.EnumWindows(cb, None)
+		return found[0] if found else None
 
 	def show_window(self):
 		h = self._hwnd()
