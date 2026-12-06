@@ -11,6 +11,7 @@ DEFAULTS = {
 	"mode": "both",         # "microphone" | "headset" | "both"
 	"autostart": True,      # launch with Windows, hidden in the tray
 	"protection": True,     # protection on/off (kept across restarts)
+	"icon": "light",        # tray/window icon theme: "light" | "dark"
 	"setup_done": False,
 }
 

@@ -15,7 +15,7 @@ import psutil
 
 from src import audio, config
 from src.engine import Engine
-from src.tray import Tray, make_orb, save_ico
+from src.tray import THEMES, Tray, make_orb, save_ico
 
 APP_VERSION = "2.0.0"
 TITLE = "Sonar Discord Fix"
@@ -62,10 +62,7 @@ def build_html():
 		b64 = base64.b64encode(open(resource("assets", "fonts", fn), "rb").read()).decode()
 		css += (f"@font-face{{font-family:'{fam}';font-weight:100 900;font-style:normal;"
 		        f"src:url(data:font/woff2;base64,{b64}) format('woff2');}}\n")
-	buf = io.BytesIO()
-	make_orb(True, 128).save(buf, "PNG")
-	favicon = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-	return html.replace("/*__FONTS__*/", css).replace("/*__FAVICON__*/", favicon)
+	return html.replace("/*__FONTS__*/", css)
 
 
 def find_browser():
@@ -90,8 +87,9 @@ class App:
 		self.engine = Engine(self.emit)
 		self.engine.mode = self.cfg["mode"]
 		self.engine.on_state(lambda: self.tray.refresh())
+		self._icon_png = {}
 		self.tray = Tray(lambda: self.cfg["language"], lambda: self.engine.running,
-		                 self.show_window, self.toggle_protection, self.quit)
+		                 lambda: self.cfg["icon"], self.show_window, self.toggle_protection, self.quit)
 
 	# ── events to the UI (polled) ──
 	def emit(self, key, **params):
@@ -124,19 +122,33 @@ class App:
 			creationflags=0x08000000)  # CREATE_NO_WINDOW
 		threading.Thread(target=self._set_window_icon, daemon=True).start()
 
+	def icon_png(self, theme):
+		if theme not in self._icon_png:
+			buf = io.BytesIO()
+			make_orb(True, 128, theme).save(buf, "PNG")
+			self._icon_png[theme] = buf.getvalue()
+		return self._icon_png[theme]
+
+	def _icon_handles(self, theme):
+		"""(big, small) HICONs for the theme, loaded from a generated multi-size .ico."""
+		ico = os.path.join(os.path.dirname(config._path()), f"icon-{theme}.ico")
+		save_ico(ico, theme)
+		return (_u32.LoadImageW(None, ico, 1, 64, 64, 0x10),    # IMAGE_ICON, LR_LOADFROMFILE
+		        _u32.LoadImageW(None, ico, 1, 32, 32, 0x10))
+
 	def _set_window_icon(self):
 		"""Force our icon on the window (title bar + taskbar button) once it exists."""
-		ico = resource("assets", "icon.ico")
-		if not os.path.exists(ico):
-			return
-		big = _u32.LoadImageW(None, ico, 1, 64, 64, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
-		small = _u32.LoadImageW(None, ico, 1, 32, 32, 0x10)
+		handles = {}
 		# Chrome re-applies its own (favicon-based) icon now and then: keep ours while the window lives
 		seen, misses = False, 0
 		while not self.quitting:
 			h = self._hwnd()
 			if h:
 				seen = True
+				theme = self.cfg["icon"] if self.cfg["icon"] in THEMES else "light"
+				if theme not in handles:
+					handles[theme] = self._icon_handles(theme)
+				big, small = handles[theme]
 				_u32.SendMessageW(h, 0x80, 1, big)    # WM_SETICON, ICON_BIG
 				_u32.SendMessageW(h, 0x80, 0, small)  # ICON_SMALL
 			else:
@@ -218,6 +230,13 @@ class Api:
 				finally: audio.ole32.CoUninitialize()
 		return a.state()
 
+	def set_icon(self, theme):
+		if theme in THEMES:
+			self._a.cfg["icon"] = theme
+			config.save(self._a.cfg)
+			self._a.tray.refresh()
+		return self._a.state()
+
 	def set_autostart(self, on):
 		self._a.cfg["autostart"] = bool(on)
 		config.save(self._a.cfg)
@@ -260,7 +279,7 @@ def make_handler(app, api, html):
 		def _send(self, code, body, ctype="application/json"):
 			data = body if isinstance(body, bytes) else body.encode("utf-8")
 			self.send_response(code)
-			self.send_header("Content-Type", ctype + "; charset=utf-8")
+			self.send_header("Content-Type", ctype if ctype.startswith("image/") else ctype + "; charset=utf-8")
 			self.send_header("Content-Length", str(len(data)))
 			self.send_header("Cache-Control", "no-store")
 			self.end_headers()
@@ -270,6 +289,10 @@ def make_handler(app, api, html):
 			path = self.path.split("?")[0]
 			if path == prefix:
 				return self._send(200, html, "text/html")
+			if path.startswith(prefix + "icon/") and path.endswith(".png"):
+				theme = path[len(prefix + "icon/"):-4]
+				if theme in THEMES:
+					return self._send(200, app.icon_png(theme), "image/png")
 			if path == prefix + "poll":
 				with app._ev_lock:
 					ev, app.events = app.events, []
@@ -316,7 +339,7 @@ def main():
 		app.engine.start()
 	if not (BACKGROUND and app.cfg["setup_done"]):
 		app.show_window()        # first run / manual launch: open the window
-	app.tray.icon.icon = app.tray._imgs[app.engine.running]
+	app.tray.icon.icon = app.tray.image()
 	app.tray.icon.run(setup=lambda icon: (setattr(icon, "visible", True), app.tray.refresh()))
 	server.shutdown()
 

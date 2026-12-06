@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sonar Discord Fix</title>
-<link rel="icon" type="image/png" href="/*__FAVICON__*/">
+<link rel="icon" type="image/png" href="icon/light.png">
 <style>
 /*__FONTS__*/
 :root{
@@ -34,6 +34,9 @@ body::before{content:"";position:fixed;inset:0;pointer-events:none;
 .drag{position:absolute;inset:0 110px 0 0}
 .brand{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--quote);position:relative;pointer-events:none}
 .orb{width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 42% 38%,var(--light),var(--blue) 70%);box-shadow:0 0 0 2px var(--canvas),0 0 0 3px var(--glint),0 0 14px rgba(152,192,239,.55);transition:.45s var(--ease)}
+body[data-icon=dark] .orb{background:radial-gradient(circle at 42% 38%,#6080cd,#1c2a5c 70%);box-shadow:0 0 0 2px var(--canvas),0 0 0 3px #56649e,0 0 10px rgba(86,100,158,.45)}
+body[data-icon=dark] .orb.off{background:radial-gradient(circle at 42% 38%,#42485c,#262a38 70%);box-shadow:0 0 0 2px var(--canvas),0 0 0 3px rgba(80,88,110,.6)}
+.cap img{width:20px;height:20px;border-radius:50%}
 .orb.off{background:radial-gradient(circle at 42% 38%,#969eb0,var(--muted) 70%);box-shadow:0 0 0 2px var(--canvas),0 0 0 3px rgba(129,137,155,.6)}
 .wc{display:flex;position:relative}
 .wc button{width:40px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--muted);transition:background .2s,color .2s}
@@ -291,6 +294,11 @@ Escolha seu idioma.</h1>
       <div class="seg" id="segLang"><button class="cap" data-lang="pt-BR">Português (Brasil)</button><button class="cap" data-lang="en">English</button></div>
       <h3 data-i="set_mode"></h3>
       <div class="tiles" data-modes style="margin-top:0;justify-content:flex-start"></div>
+      <h3 data-i="set_icon"></h3>
+      <div class="seg" id="segIcon">
+        <button class="cap" data-icon="light"><img src="icon/light.png" alt=""><span data-i="icon_light"></span></button>
+        <button class="cap" data-icon="dark"><img src="icon/dark.png" alt=""><span data-i="icon_dark"></span></button>
+      </div>
       <h3 data-i="set_sys"></h3>
       <div class="pref" style="margin-top:0">
         <div class="it"><div><b data-i="startup"></b><small data-i="startup_d"></small></div><button class="sw" id="swStart" role="switch"></button></div>
@@ -335,6 +343,7 @@ const I18N = {
   st_sessions:"Sessões silenciadas", st_devices:"Dispositivos", st_startup:"Inicia com o Windows", yes:"Sim", no:"Não",
   pause:"Pausar proteção", resume:"Retomar proteção", diag:"Detectar e corrigir agora",
   log_eyebrow:"Em tempo real", log_h:"Atividade", log_title:"Registro do monitor", log_empty:"Nada por aqui ainda.",
+  set_icon:"Ícone do app", icon_light:"Claro", icon_dark:"Escuro",
   set_eyebrow:"Preferências", set_h:"Ajustes", set_lang:"Idioma", set_mode:"Dispositivos protegidos", set_sys:"Sistema",
   prot:"Proteção", prot_d:"Silencia o Discord nos dispositivos selecionados.", quit:"Encerrar o app",
   ver:"Sonar Discord Fix · versão {v} · Fechar a janela mantém o app na bandeja.",
@@ -364,6 +373,7 @@ const I18N = {
   st_sessions:"Sessions muted", st_devices:"Devices", st_startup:"Starts with Windows", yes:"Yes", no:"No",
   pause:"Pause protection", resume:"Resume protection", diag:"Detect and fix now",
   log_eyebrow:"Live", log_h:"Activity", log_title:"Monitor log", log_empty:"Nothing here yet.",
+  set_icon:"App icon", icon_light:"Light", icon_dark:"Dark",
   set_eyebrow:"Preferences", set_h:"Settings", set_lang:"Language", set_mode:"Protected devices", set_sys:"System",
   prot:"Protection", prot_d:"Mutes Discord on the selected devices.", quit:"Quit the app",
   ver:"Sonar Discord Fix · version {v} · Closing the window keeps the app in the tray.",
@@ -423,6 +433,10 @@ function render(){
   document.body.classList.toggle("running",on);
   $$(".tile").forEach(el=>el.classList.toggle("sel",el.dataset.mode===c.mode));
   $$("#segLang .cap").forEach(b=>b.classList.toggle("pri",b.dataset.lang===lang));
+  const th=c.icon==="dark"?"dark":"light";
+  document.body.dataset.icon=th;
+  $$("#segIcon .cap").forEach(b=>b.classList.toggle("pri",b.dataset.icon===th));
+  const fav=$("link[rel=icon]"); if(!fav.href.endsWith("icon/"+th+".png")) fav.href="icon/"+th+".png";
   $("#s3sw").classList.toggle("on",c.autostart);
   $("#swStart").classList.toggle("on",c.autostart);
   $("#swProt").classList.toggle("on",on);
@@ -477,6 +491,7 @@ async function boot(){
     const pick=async()=>{ S=await api().set_language(el.dataset.lang); lang=el.dataset.lang; render(); if(view==="s1") show("s2"); };
     el.onclick=pick; el.onkeydown=e=>{ if(e.key==="Enter"||e.key===" ") pick(); };
   });
+  $$("#segIcon .cap").forEach(b=>b.onclick=async()=>{ S=await api().set_icon(b.dataset.icon); render(); });
   $("#s2back").onclick=()=>show("s1"); $("#s2next").onclick=()=>show("s3");
   $("#s3back").onclick=()=>show("s2");
   $("#s3sw").onclick=async()=>{ S=await api().set_autostart(!S.config.autostart); render(); };
