@@ -8,14 +8,14 @@ serves the UI and a JSON API; the window is Chrome/Edge in --app mode. The tray
 icon (pystray) owns the process, so closing the window never stops protection.
 """
 
-import base64, ctypes, json, os, secrets, subprocess, sys, threading, webbrowser
+import base64, ctypes, io, json, os, secrets, subprocess, sys, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import psutil
 
 from src import audio, config
 from src.engine import Engine
-from src.tray import Tray, save_ico
+from src.tray import Tray, make_orb, save_ico
 
 APP_VERSION = "2.0.0"
 TITLE = "Sonar Discord Fix"
@@ -38,6 +38,9 @@ _k32.SetEvent.argtypes = [ctypes.c_void_p]
 _u32.FindWindowW.restype = ctypes.c_void_p
 _u32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
 _u32.SetForegroundWindow.argtypes = [ctypes.c_void_p]
+_u32.LoadImageW.restype = ctypes.c_void_p
+_u32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int, ctypes.c_uint]
+_u32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
 _MUTEX_NAME, _EVENT_NAME = "Local\\SonarDiscordFix.Mutex", "Local\\SonarDiscordFix.Show"
 
 
@@ -59,7 +62,10 @@ def build_html():
 		b64 = base64.b64encode(open(resource("assets", "fonts", fn), "rb").read()).decode()
 		css += (f"@font-face{{font-family:'{fam}';font-weight:100 900;font-style:normal;"
 		        f"src:url(data:font/woff2;base64,{b64}) format('woff2');}}\n")
-	return html.replace("/*__FONTS__*/", css)
+	buf = io.BytesIO()
+	make_orb(True, 128).save(buf, "PNG")
+	favicon = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+	return html.replace("/*__FONTS__*/", css).replace("/*__FAVICON__*/", favicon)
 
 
 def find_browser():
@@ -116,6 +122,22 @@ class App:
 			[exe, f"--app={url}", f"--user-data-dir={profile}", "--window-size=1000,800",
 			 "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,msEdgeSidebar"],
 			creationflags=0x08000000)  # CREATE_NO_WINDOW
+		threading.Thread(target=self._set_window_icon, daemon=True).start()
+
+	def _set_window_icon(self):
+		"""Force our icon on the window (title bar + taskbar button) once it exists."""
+		ico = resource("assets", "icon.ico")
+		if not os.path.exists(ico):
+			return
+		big = _u32.LoadImageW(None, ico, 1, 32, 32, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
+		small = _u32.LoadImageW(None, ico, 1, 16, 16, 0x10)
+		for _ in range(40):
+			h = self._hwnd()
+			if h:
+				_u32.SendMessageW(h, 0x80, 1, big)    # WM_SETICON, ICON_BIG
+				_u32.SendMessageW(h, 0x80, 0, small)  # ICON_SMALL
+				return
+			time.sleep(0.25)
 
 	def close_window(self):
 		p, self.browser_proc = self.browser_proc, None
