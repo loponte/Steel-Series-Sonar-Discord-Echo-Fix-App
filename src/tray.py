@@ -1,8 +1,7 @@
 """System tray icon: a glowing orb in the palette of the design reference."""
 
-import math
 import pystray
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 # Palette (authkit reference): midnight canvas, frost blue/highlight, periwinkle glint.
 CANVAS = (5, 6, 15)
@@ -20,29 +19,20 @@ TRAY_TEXT = {
 
 
 def make_orb(active: bool, size: int = 64) -> Image.Image:
-	"""Dark disc + periwinkle rim + radial frost-blue core. Paused = dim blue-gray."""
+	"""Flat, high-contrast orb: periwinkle ring, thin dark gap, solid frost-blue core
+	with one small highlight. Flat colors stay sharp at 16-32px (gradients/glow blur)."""
 	S = 512
 	img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 	d = ImageDraw.Draw(img)
 	c = S / 2
-	d.ellipse([16, 16, S - 16, S - 16], fill=CANVAS + (255,))
-	rim = GLINT if active else MUTED
-	d.ellipse([16, 16, S - 16, S - 16], outline=rim + (255 if active else 150,), width=40)
-
-	core = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-	px = core.load()
-	r_max = S * 0.31
-	hi, lo = (FROST_LIGHT, FROST_BLUE) if active else ((150, 158, 176), MUTED)
-	for y in range(S):
-		for x in range(S):
-			if math.hypot(x - c, y - c) <= r_max:
-				t = math.hypot(x - c * 0.94, y - c * 0.90) / r_max   # off-center highlight
-				col = tuple(int(hi[i] + (lo[i] - hi[i]) * min(t, 1)) for i in range(3))
-				px[x, y] = col + (255 if active else 200,)
-	if active:
-		glow = core.filter(ImageFilter.GaussianBlur(34))
-		img = Image.alpha_composite(img, glow)
-	img = Image.alpha_composite(img, core)
+	ring, core, spot = (GLINT, FROST_BLUE, FROST_LIGHT) if active else (MUTED, (110, 118, 136), (150, 158, 176))
+	d.ellipse([12, 12, S - 12, S - 12], fill=CANVAS + (255,))
+	d.ellipse([12, 12, S - 12, S - 12], outline=ring + (255,), width=52)
+	r = S * 0.325
+	d.ellipse([c - r, c - r, c + r, c + r], fill=core + (255,))
+	rs = S * 0.105
+	sx, sy = c - r * 0.38, c - r * 0.42
+	d.ellipse([sx - rs, sy - rs, sx + rs, sy + rs], fill=spot + (255,))
 	return img.resize((size, size), Image.LANCZOS)
 
 

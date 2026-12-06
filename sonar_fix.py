@@ -117,7 +117,7 @@ class App:
 		exe = find_browser()
 		if not exe:
 			webbrowser.open(url); return
-		profile = os.path.join(os.path.dirname(config._path()), "window")
+		profile = self._profile()
 		self.browser_proc = subprocess.Popen(
 			[exe, f"--app={url}", f"--user-data-dir={profile}", "--window-size=1000,800",
 			 "--no-first-run", "--no-default-browser-check", "--disable-features=Translate,msEdgeSidebar"],
@@ -131,13 +131,32 @@ class App:
 			return
 		big = _u32.LoadImageW(None, ico, 1, 64, 64, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
 		small = _u32.LoadImageW(None, ico, 1, 32, 32, 0x10)
-		for _ in range(40):
+		# Chrome re-applies its own (favicon-based) icon now and then: keep ours while the window lives
+		seen, misses = False, 0
+		while not self.quitting:
 			h = self._hwnd()
 			if h:
+				seen = True
 				_u32.SendMessageW(h, 0x80, 1, big)    # WM_SETICON, ICON_BIG
 				_u32.SendMessageW(h, 0x80, 0, small)  # ICON_SMALL
-				return
-			time.sleep(0.25)
+			else:
+				misses += 1
+				if seen or misses > 40:
+					return
+			time.sleep(1)
+
+	def _profile(self):
+		return os.path.join(os.path.dirname(config._path()), "ui-profile")
+
+	def kill_orphan_windows(self):
+		"""Close browser windows left over from a previous run (e.g. app killed from Task Manager)."""
+		key = self._profile().lower()
+		for pr in psutil.process_iter(["cmdline"]):
+			try:
+				if key in " ".join(pr.info["cmdline"] or []).lower():
+					pr.kill()
+			except Exception:
+				pass
 
 	def close_window(self):
 		p, self.browser_proc = self.browser_proc, None
@@ -287,6 +306,7 @@ def main():
 		return
 
 	app = App()
+	app.kill_orphan_windows()
 	server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app, Api(app), build_html()))
 	app.port = server.server_address[1]
 	threading.Thread(target=server.serve_forever, daemon=True).start()
