@@ -27,11 +27,11 @@ def make_orb(active: bool, size: int = 64) -> Image.Image:
 	c = S / 2
 	d.ellipse([16, 16, S - 16, S - 16], fill=CANVAS + (255,))
 	rim = GLINT if active else MUTED
-	d.ellipse([16, 16, S - 16, S - 16], outline=rim + (255 if active else 150,), width=26)
+	d.ellipse([16, 16, S - 16, S - 16], outline=rim + (255 if active else 150,), width=40)
 
 	core = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 	px = core.load()
-	r_max = S * 0.30
+	r_max = S * 0.31
 	hi, lo = (FROST_LIGHT, FROST_BLUE) if active else ((150, 158, 176), MUTED)
 	for y in range(S):
 		for x in range(S):
@@ -47,7 +47,10 @@ def make_orb(active: bool, size: int = 64) -> Image.Image:
 
 
 def save_ico(path: str) -> None:
-	make_orb(True, 256).save(path, sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+	"""Multi-size .ico, each frame rendered at its own size (sharp at every DPI)."""
+	sizes = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
+	frames = [make_orb(True, n) for n in sizes]
+	frames[-1].save(path, format="ICO", sizes=[(n, n) for n in sizes], append_images=frames[:-1])
 
 
 class Tray:

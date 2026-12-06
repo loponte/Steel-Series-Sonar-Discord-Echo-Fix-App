@@ -129,8 +129,8 @@ class App:
 		ico = resource("assets", "icon.ico")
 		if not os.path.exists(ico):
 			return
-		big = _u32.LoadImageW(None, ico, 1, 32, 32, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
-		small = _u32.LoadImageW(None, ico, 1, 16, 16, 0x10)
+		big = _u32.LoadImageW(None, ico, 1, 64, 64, 0x10)    # IMAGE_ICON, LR_LOADFROMFILE
+		small = _u32.LoadImageW(None, ico, 1, 32, 32, 0x10)
 		for _ in range(40):
 			h = self._hwnd()
 			if h:
