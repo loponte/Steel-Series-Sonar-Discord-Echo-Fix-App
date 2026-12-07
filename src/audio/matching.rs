@@ -36,9 +36,22 @@ pub fn classify(name: &str) -> Role {
     }
 }
 
+/// Which "original" outputs are protected: `None` = every one (automatic, includes outputs that
+/// appear later, e.g. a USB headset), `Some(ids)` = exactly those endpoint ids.
+pub type Outputs = Option<Vec<String>>;
+
+pub fn is_selected(outputs: &Outputs, id: &str) -> bool {
+    outputs.as_ref().is_none_or(|ids| ids.iter().any(|i| i == id))
+}
+
 /// Devices Discord gets muted on.
-pub fn is_target(name: &str) -> bool {
-    !normalize(name).is_empty() && classify(name) != Role::SonarOutput
+pub fn is_target(name: &str, id: &str, outputs: &Outputs) -> bool {
+    match classify(name) {
+        _ if normalize(name).is_empty() => false,
+        Role::SonarMicrophone => true,
+        Role::SonarOutput => false,
+        Role::Original => is_selected(outputs, id),
+    }
 }
 
 #[cfg(test)]
@@ -50,11 +63,20 @@ mod tests {
     const GAMING: &str = "SteelSeries Sonar - Gaming (SteelSeries Sonar Virtual Audio Device)";
 
     #[test]
-    fn sonar_microphone_and_original_outputs_are_muted() {
-        assert!(is_target(MIC));
-        assert!(is_target("Alto-falantes (Realtek(R) Audio)"));
-        assert!(is_target("Speakers (Arctis Nova 7 Gen 2)"));
-        assert!(is_target("LG HDR WFHD (NVIDIA High Definition Audio)"));
+    fn sonar_microphone_and_original_outputs_are_muted_by_default() {
+        let auto: Outputs = None;
+        assert!(is_target(MIC, "mic", &auto));
+        assert!(is_target("Alto-falantes (Realtek(R) Audio)", "a", &auto));
+        assert!(is_target("Speakers (Arctis Nova 7 Gen 2)", "b", &auto));
+        assert!(is_target("LG HDR WFHD (NVIDIA High Definition Audio)", "c", &auto));
+    }
+
+    #[test]
+    fn explicit_selection_limits_the_original_outputs_but_never_the_sonar_mic() {
+        let chosen: Outputs = Some(vec!["usb".to_string()]);
+        assert!(is_target(MIC, "mic", &chosen), "the Sonar microphone is always protected");
+        assert!(is_target("USB Headset", "usb", &chosen));
+        assert!(!is_target("Alto-falantes (Realtek(R) Audio)", "realtek", &chosen));
     }
 
     #[test]
@@ -65,14 +87,15 @@ mod tests {
             "SteelSeries Sonar - Media (SteelSeries Sonar Virtual Audio Device)",
             "SteelSeries Sonar - Aux (SteelSeries Sonar Virtual Audio Device)",
         ] {
-            assert!(!is_target(name), "{name}");
+            assert!(!is_target(name, "x", &None), "{name}");
+            assert!(!is_target(name, "x", &Some(vec!["x".to_string()])), "{name}");
             assert_eq!(classify(name), Role::SonarOutput);
         }
     }
 
     #[test]
     fn empty_names_are_ignored() {
-        assert!(!is_target(""));
-        assert!(!is_target("   "));
+        assert!(!is_target("", "", &None));
+        assert!(!is_target("   ", "", &None));
     }
 }

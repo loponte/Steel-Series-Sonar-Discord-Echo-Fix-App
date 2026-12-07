@@ -23,12 +23,15 @@ pub struct Config {
     pub autostart: bool,
     /// Protection on/off (kept across restarts).
     pub protection: bool,
+    /// Original outputs to protect, as endpoint ids. `None` = every output (automatic, includes
+    /// ones that appear later, such as a USB headset).
+    pub outputs: Option<Vec<String>>,
     pub setup_done: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self { language: None, autostart: true, protection: true, setup_done: false }
+        Self { language: None, autostart: true, protection: true, outputs: None, setup_done: false }
     }
 }
 

@@ -19,11 +19,13 @@ A small native Windows app written in Rust: **~4 MB installer, ~4 MB of RAM whil
 - **First run:** language → finish. There is nothing to configure about devices.
 - After setup the app **starts with Windows, hidden**, sits in the tray as a glowing orb (bright = protecting, dim = paused) and protects without any click.
 - Closing the window keeps it running in the tray. Left-click the orb to open the window; right-click for *Pause / Quit*.
-- **Settings:** language, start with Windows, protection on/off.
+- **Settings:** language, which original outputs are protected, start with Windows, protection on/off.
 
 ### What gets muted
 
 While protection is on, Discord is muted on **SteelSeries Sonar - Microphone** and on your **original sound output** (your real speakers/headset: every output that is not a Sonar virtual device) — the same two things you would mute by hand in the Windows volume mixer. Discord is **never** muted on Sonar's Chat/Gaming/Media/Aux outputs, so you keep hearing it.
+
+By default every original output is protected, including new ones (a USB headset, a 3.5 mm jack...). In **Settings** you can turn individual outputs on or off, and go back to *automatic* at any time.
 
 ### FAQ
 
@@ -80,11 +82,13 @@ App nativo para Windows escrito em Rust: **instalador de ~4 MB, ~4 MB de RAM rod
 - **Primeira execução:** idioma → concluir. Não há nada para configurar sobre dispositivos.
 - Depois da configuração o app **inicia com o Windows, oculto**, fica na bandeja como uma bolinha luminosa (brilhante = protegendo, apagada = pausado) e protege sem você clicar em nada.
 - Fechar a janela mantém o app rodando na bandeja. Clique na bolinha para abrir a janela; botão direito para *Pausar / Sair*.
-- **Ajustes:** idioma, iniciar com o Windows, proteção ligada/desligada.
+- **Ajustes:** idioma, quais saídas originais são protegidas, iniciar com o Windows, proteção ligada/desligada.
 
 ### O que é silenciado
 
 Com a proteção ligada, o Discord é silenciado no **SteelSeries Sonar - Microphone** e na sua **saída de som original** (seus alto-falantes/fone de verdade: toda saída que não é um dispositivo virtual do Sonar) — as mesmas duas coisas que você silenciaria na mão no mixer de volume do Windows. O Discord **nunca** é silenciado nas saídas Chat/Gaming/Media/Aux do Sonar, então você continua ouvindo.
+
+Por padrão toda saída original é protegida, inclusive as novas (um fone USB, uma saída P2...). Em **Ajustes** dá para ligar ou desligar cada saída e voltar ao modo *automático* quando quiser.
 
 ### Perguntas frequentes
 

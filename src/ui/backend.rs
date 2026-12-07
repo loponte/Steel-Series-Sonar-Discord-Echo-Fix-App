@@ -55,6 +55,7 @@ impl Backend {
                                 || old.running != state.running
                                 || old.muted != state.muted
                                 || old.devices != state.devices
+                                || old.outputs != state.outputs
                         });
                         changed |= differs;
                         *slot = Some(State { events: Vec::new(), ..state });

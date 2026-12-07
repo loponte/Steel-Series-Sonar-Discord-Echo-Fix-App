@@ -51,6 +51,9 @@ impl App {
     pub fn muted(&self) -> usize {
         self.state.as_ref().map_or(0, |s| s.muted)
     }
+    pub fn outputs(&self) -> Vec<crate::ipc::protocol::OutputState> {
+        self.state.as_ref().map(|s| s.outputs.clone()).unwrap_or_default()
+    }
     pub fn devices(&self) -> usize {
         self.state.as_ref().map_or(0, |s| s.devices)
     }

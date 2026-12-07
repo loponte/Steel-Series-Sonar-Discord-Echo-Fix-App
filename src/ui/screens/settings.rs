@@ -47,6 +47,43 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             }
         });
 
+        section(ui, &app.t("set_out"));
+        ui.label(RichText::new(app.t("set_out_d")).font(theme::body(13.0)).color(theme::MUTED));
+        ui.add_space(10.0);
+        let outputs = app.outputs();
+        panel_frame().show(ui, |ui| {
+            ui.set_width(COLUMN - 44.0);
+            if outputs.is_empty() {
+                ui.label(RichText::new(app.t("out_none")).font(theme::body(14.0)).color(theme::MUTED));
+            }
+            for (i, out) in outputs.iter().enumerate() {
+                if i > 0 {
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.add_space(10.0);
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(&out.name).font(theme::body(15.0)).color(theme::QUOTE));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        if toggle(ui, out.selected).clicked() {
+                            let chosen: Vec<String> = outputs
+                                .iter()
+                                .filter(|o| if o.id == out.id { !o.selected } else { o.selected })
+                                .map(|o| o.id.clone())
+                                .collect();
+                            app.send(Cmd::SetOutputs(Some(chosen)));
+                        }
+                    });
+                });
+            }
+        });
+        if cfg.outputs.is_some() {
+            ui.add_space(12.0);
+            if capsule(ui, &app.t("out_auto"), Cap::Normal).clicked() {
+                app.send(Cmd::SetOutputs(None));
+            }
+        }
+
         section(ui, &app.t("set_sys"));
         panel_frame().show(ui, |ui| {
             ui.set_width(COLUMN - 44.0);

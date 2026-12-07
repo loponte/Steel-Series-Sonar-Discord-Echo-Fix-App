@@ -69,5 +69,9 @@
   "tray_on": "Protection active",
   "tray_off": "Protection paused",
   "p_nodev": "No protected output found. Is SteelSeries Sonar running?",
-  "n_out": "Original output"
+  "n_out": "Original output",
+  "set_out": "Original sound output",
+  "set_out_d": "By default every output is protected, including new ones such as a USB headset. Turn outputs on or off to choose exactly which ones.",
+  "out_auto": "Protect all outputs (automatic)",
+  "out_none": "No output found."
 }

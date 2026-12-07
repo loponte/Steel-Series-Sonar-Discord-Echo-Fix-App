@@ -69,5 +69,9 @@
   "tray_on": "Proteção ativa",
   "tray_off": "Proteção pausada",
   "p_nodev": "Nenhuma saída protegida encontrada. O SteelSeries Sonar está aberto?",
-  "n_out": "Saída original"
+  "n_out": "Saída original",
+  "set_out": "Saída de som original",
+  "set_out_d": "Por padrão toda saída é protegida, inclusive as novas, como um fone USB. Ligue ou desligue para escolher exatamente quais.",
+  "out_auto": "Proteger todas (automático)",
+  "out_none": "Nenhuma saída encontrada."
 }

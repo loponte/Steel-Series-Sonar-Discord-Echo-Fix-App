@@ -7,15 +7,18 @@ mod tray;
 use crate::config::{Config, Lang};
 use crate::engine::Engine;
 use crate::events::{EventLog, Sink};
-use crate::ipc::protocol::{Cmd, State};
+use crate::ipc::protocol::{Cmd, OutputState, State};
 use crate::ipc::server::{self, Handler};
 use crate::{audio, autostart, single_instance};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
 pub const MSG_REFRESH: u32 = WM_APP + 1;
 pub const MSG_QUIT: u32 = WM_APP + 2;
+
+const OUTPUTS_TTL: Duration = Duration::from_secs(2);
 
 /// State shared by the tray thread and the IPC threads.
 pub struct Ctx {
@@ -23,6 +26,8 @@ pub struct Ctx {
     engine: Mutex<Engine>,
     log: Arc<EventLog>,
     main_thread: u32,
+    /// Available outputs, refreshed at most every few seconds (enumerating endpoints is not free).
+    outputs_cache: Mutex<Option<(Instant, Vec<audio::OutputInfo>)>>,
 }
 
 impl Ctx {
@@ -61,11 +66,37 @@ impl Ctx {
         self.post(MSG_QUIT);
     }
 
+    fn available_outputs(&self) -> Vec<audio::OutputInfo> {
+        let mut cache = self.outputs_cache.lock().unwrap();
+        if let Some((at, list)) = cache.as_ref() {
+            if at.elapsed() < OUTPUTS_TTL {
+                return list.clone();
+            }
+        }
+        let list = {
+            let _com = audio::ComGuard::new();
+            audio::list_outputs()
+        };
+        *cache = Some((Instant::now(), list.clone()));
+        list
+    }
+
     fn snapshot(&self, since: u64) -> State {
         let (events, last_seq) = self.log.since(since);
+        let config = self.config.lock().unwrap().clone();
+        let outputs = self
+            .available_outputs()
+            .into_iter()
+            .map(|o| OutputState {
+                selected: config.outputs.as_ref().is_none_or(|ids| ids.contains(&o.id)),
+                id: o.id,
+                name: o.name,
+            })
+            .collect();
         let engine = self.engine.lock().unwrap();
         State {
-            config: self.config.lock().unwrap().clone(),
+            config,
+            outputs,
             running: engine.is_running(),
             muted: engine.muted(),
             devices: engine.devices(),
@@ -92,6 +123,10 @@ impl Handler for Ctx {
                 autostart::set(on);
             }
             Cmd::SetProtection(on) => self.set_protection(on),
+            Cmd::SetOutputs(outputs) => {
+                self.update_config(|c| c.outputs = outputs.clone());
+                self.engine.lock().unwrap().set_outputs(outputs);
+            }
             Cmd::CompleteSetup => {
                 let autostart_on = {
                     let mut cfg = self.config.lock().unwrap();
@@ -104,9 +139,9 @@ impl Handler for Ctx {
                 self.set_protection(true);
             }
             Cmd::Diagnose => {
-                let log = self.log.clone();
+                let (log, outputs) = (self.log.clone(), self.config.lock().unwrap().outputs.clone());
                 log.emit("diag_start", &[]);
-                std::thread::spawn(move || audio::diagnose(&*log));
+                std::thread::spawn(move || audio::diagnose(&*log, &outputs));
             }
             Cmd::Quit => self.quit(),
         }
@@ -130,9 +165,15 @@ pub fn run() {
     let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || unsafe {
         let _ = PostThreadMessageW(main_thread, MSG_REFRESH, Default::default(), Default::default());
     });
-    let engine = Engine::new(log.clone(), notify);
+    let engine = Engine::new(config.outputs.clone(), log.clone(), notify);
     let start = config.setup_done && config.protection;
-    let ctx = Arc::new(Ctx { config: Mutex::new(config), engine: Mutex::new(engine), log, main_thread });
+    let ctx = Arc::new(Ctx {
+        config: Mutex::new(config),
+        engine: Mutex::new(engine),
+        log,
+        main_thread,
+        outputs_cache: Mutex::new(None),
+    });
     if start {
         ctx.engine.lock().unwrap().start();
     }

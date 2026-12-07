@@ -1,16 +1,17 @@
 //! Background protection loop: keeps Discord muted on the protected outputs.
 
-use crate::audio::{self, ComGuard, Pass};
+use crate::audio::{self, ComGuard, Outputs, Pass};
 use crate::events::{EventLog, Sink};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 const INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct Engine {
+    outputs: Arc<Mutex<Outputs>>,
     muted: Arc<AtomicUsize>,
     devices: Arc<AtomicUsize>,
     running: Arc<AtomicBool>,
@@ -21,8 +22,9 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(outputs: Outputs, log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
+            outputs: Arc::new(Mutex::new(outputs)),
             muted: Arc::new(AtomicUsize::new(0)),
             devices: Arc::new(AtomicUsize::new(0)),
             running: Arc::new(AtomicBool::new(false)),
@@ -47,6 +49,16 @@ impl Engine {
         self.devices.load(Ordering::Relaxed)
     }
 
+    /// Changes which original outputs are protected; outputs that were turned off get Discord's
+    /// sound back right away.
+    pub fn set_outputs(&self, outputs: Outputs) {
+        *self.outputs.lock().unwrap() = outputs.clone();
+        if self.is_running() {
+            let _com = ComGuard::new();
+            audio::release_unprotected(&outputs);
+        }
+    }
+
     pub fn start(&mut self) {
         if self.is_running() {
             return;
@@ -56,13 +68,14 @@ impl Engine {
         let (tx, rx) = mpsc::channel::<()>();
         self.stop_tx = Some(tx);
 
-        let (muted, devices, log, on_change) =
-            (self.muted.clone(), self.devices.clone(), self.log.clone(), self.on_change.clone());
+        let (outputs, muted, devices, log, on_change) =
+            (self.outputs.clone(), self.muted.clone(), self.devices.clone(), self.log.clone(), self.on_change.clone());
         self.handle = Some(std::thread::spawn(move || {
             let _com = ComGuard::new();
-            audio::release_sonar_outputs();
             loop {
-                let Pass { devices: d, sessions: n } = audio::protect(true);
+                let current = outputs.lock().unwrap().clone();
+                audio::release_unprotected(&current);
+                let Pass { devices: d, sessions: n } = audio::protect(true, &current);
                 let changed_devices = d != devices.swap(d, Ordering::Relaxed);
                 let changed_sessions = n != muted.swap(n, Ordering::Relaxed);
                 if changed_sessions {

@@ -17,6 +17,8 @@ pub enum Cmd {
     SetLanguage(Lang),
     SetAutostart(bool),
     SetProtection(bool),
+    /// `None` = protect every original output (automatic).
+    SetOutputs(Option<Vec<String>>),
     CompleteSetup,
     Diagnose,
     Quit,
@@ -30,6 +32,14 @@ pub struct Request {
     pub command: Cmd,
 }
 
+/// An output the user can choose, and whether it is currently protected.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct OutputState {
+    pub id: String,
+    pub name: String,
+    pub selected: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct State {
     pub config: Config,
@@ -38,6 +48,8 @@ pub struct State {
     pub muted: usize,
     /// Protected endpoints found on the last pass (0 usually means Sonar is not running).
     pub devices: usize,
+    /// Original outputs available right now.
+    pub outputs: Vec<OutputState>,
     pub version: String,
     pub events: Vec<Event>,
     pub last_seq: u64,

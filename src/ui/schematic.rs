@@ -63,8 +63,8 @@ pub fn show(ui: &mut Ui, running: bool, labels: &Labels) {
     // traces (left -> right) and their pulses
     let traces: [(Vec<Pos2>, bool); 3] = [
         (vec![at(178.0, 115.0), at(300.0, 115.0)], true),
-        (vec![at(460.0, 98.0), at(520.0, 98.0), at(536.0, 82.0), at(586.0, 82.0)], true),
-        (vec![at(460.0, 132.0), at(520.0, 132.0), at(536.0, 148.0), at(586.0, 148.0)], true),
+        (vec![at(460.0, 98.0), at(494.0, 98.0), at(510.0, 82.0), at(548.0, 82.0)], true),
+        (vec![at(460.0, 132.0), at(494.0, 132.0), at(510.0, 148.0), at(548.0, 148.0)], true),
     ];
     for (pts, active) in &traces {
         p.add(Shape::line(pts.clone(), Stroke::new(1.0, theme::edge(if *active { 0.18 } else { 0.05 }))));
@@ -85,17 +85,19 @@ pub fn show(ui: &mut Ui, running: bool, labels: &Labels) {
         art::module(&p, r, 10.0 * s, if active { 0.2 } else { 0.07 });
         let a = if active { 1.0 } else { 0.35 };
         p.circle_filled(pos2(r.left() + 18.0 * s, r.center().y), 3.0, theme::with_alpha(theme::BLUE, a));
-        p.text(
-            pos2(r.left() + 32.0 * s, r.center().y),
-            Align2::LEFT_CENTER,
-            label,
-            theme::body((13.0 * s).max(11.0)),
-            theme::with_alpha(theme::QUOTE, a),
-        );
+        // Fit the label inside the box whatever the translation: shrink the font if needed.
+        let avail = r.width() - 32.0 * s - 12.0 * s;
+        let mut size = (13.0 * s).max(11.0);
+        let mut galley = p.layout_no_wrap(label.to_owned(), theme::body(size), theme::with_alpha(theme::QUOTE, a));
+        if galley.size().x > avail {
+            size = (size * avail / galley.size().x).max(8.0);
+            galley = p.layout_no_wrap(label.to_owned(), theme::body(size), theme::with_alpha(theme::QUOTE, a));
+        }
+        p.galley(pos2(r.left() + 32.0 * s, r.center().y - galley.size().y / 2.0), galley, theme::QUOTE);
     };
     node(48.0, 93.0, 130.0, 44.0, labels.discord, true);
-    node(586.0, 60.0, 134.0, 44.0, labels.mic, true);
-    node(586.0, 126.0, 134.0, 44.0, labels.output, true);
+    node(548.0, 60.0, 172.0, 44.0, labels.mic, true);
+    node(548.0, 126.0, 172.0, 44.0, labels.output, true);
 
     // central chip
     let chip = Rect::from_min_size(at(300.0, 68.0), vec2(160.0 * s, 94.0 * s));
