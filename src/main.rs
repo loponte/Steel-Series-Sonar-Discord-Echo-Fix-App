@@ -11,6 +11,7 @@ mod icons;
 mod ipc;
 mod single_instance;
 mod ui;
+mod update;
 
 use ipc::client::Client;
 use ipc::protocol::Cmd;

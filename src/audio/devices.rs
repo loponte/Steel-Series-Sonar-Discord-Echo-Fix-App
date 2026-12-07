@@ -7,8 +7,6 @@ use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
 use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_ALL, STGM_READ};
 
 pub struct Device {
-    /// Stable endpoint id (survives renames and reboots).
-    pub id: String,
     pub name: String,
     pub raw: IMMDevice,
 }
@@ -21,8 +19,7 @@ pub fn list_render() -> Result<Vec<Device>> {
         for i in 0..collection.GetCount()? {
             let raw = collection.Item(i)?;
             let name = friendly_name(&raw).unwrap_or_default();
-            let id = endpoint_id(&raw).unwrap_or_default();
-            out.push(Device { id, name, raw });
+            out.push(Device { name, raw });
         }
         Ok(out)
     }
@@ -35,11 +32,4 @@ unsafe fn friendly_name(dev: &IMMDevice) -> Result<String> {
     let name = wide.to_string().unwrap_or_default();
     CoTaskMemFree(Some(wide.0 as *const _));
     Ok(name)
-}
-
-unsafe fn endpoint_id(dev: &IMMDevice) -> Result<String> {
-    let wide = dev.GetId()?;
-    let id = wide.to_string().unwrap_or_default();
-    CoTaskMemFree(Some(wide.0 as *const _));
-    Ok(id)
 }

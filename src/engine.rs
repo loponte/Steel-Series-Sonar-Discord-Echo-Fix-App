@@ -1,6 +1,7 @@
-//! Background protection loop: keeps Discord muted on the protected outputs.
+//! Background protection loop: keeps Discord muted on the selected devices.
 
-use crate::audio::{self, ComGuard, Outputs, Pass};
+use crate::audio::{self, ComGuard};
+use crate::config::Mode;
 use crate::events::{EventLog, Sink};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -11,9 +12,8 @@ use std::time::Duration;
 const INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct Engine {
-    outputs: Arc<Mutex<Outputs>>,
+    mode: Arc<Mutex<Mode>>,
     muted: Arc<AtomicUsize>,
-    devices: Arc<AtomicUsize>,
     running: Arc<AtomicBool>,
     stop_tx: Option<Sender<()>>,
     handle: Option<JoinHandle<()>>,
@@ -22,11 +22,10 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(outputs: Outputs, log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(mode: Mode, log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
-            outputs: Arc::new(Mutex::new(outputs)),
+            mode: Arc::new(Mutex::new(mode)),
             muted: Arc::new(AtomicUsize::new(0)),
-            devices: Arc::new(AtomicUsize::new(0)),
             running: Arc::new(AtomicBool::new(false)),
             stop_tx: None,
             handle: None,
@@ -39,23 +38,16 @@ impl Engine {
         self.running.load(Ordering::Relaxed)
     }
 
-    /// Discord sessions currently muted.
     pub fn muted(&self) -> usize {
         self.muted.load(Ordering::Relaxed)
     }
 
-    /// Protected endpoints found on the last pass.
-    pub fn devices(&self) -> usize {
-        self.devices.load(Ordering::Relaxed)
-    }
-
-    /// Changes which original outputs are protected; outputs that were turned off get Discord's
-    /// sound back right away.
-    pub fn set_outputs(&self, outputs: Outputs) {
-        *self.outputs.lock().unwrap() = outputs.clone();
+    /// Changes the mode; devices that left the selection are released right away.
+    pub fn set_mode(&self, mode: Mode) {
+        *self.mode.lock().unwrap() = mode;
         if self.is_running() {
             let _com = ComGuard::new();
-            audio::release_unprotected(&outputs);
+            audio::unmute_all();
         }
     }
 
@@ -68,20 +60,22 @@ impl Engine {
         let (tx, rx) = mpsc::channel::<()>();
         self.stop_tx = Some(tx);
 
-        let (outputs, muted, devices, log, on_change) =
-            (self.outputs.clone(), self.muted.clone(), self.devices.clone(), self.log.clone(), self.on_change.clone());
+        let (mode, muted, log, on_change) =
+            (self.mode.clone(), self.muted.clone(), self.log.clone(), self.on_change.clone());
         self.handle = Some(std::thread::spawn(move || {
             let _com = ComGuard::new();
+            let mut last_mode = None;
             loop {
-                let current = outputs.lock().unwrap().clone();
-                audio::release_unprotected(&current);
-                let Pass { devices: d, sessions: n } = audio::protect(true, &current);
-                let changed_devices = d != devices.swap(d, Ordering::Relaxed);
-                let changed_sessions = n != muted.swap(n, Ordering::Relaxed);
-                if changed_sessions {
-                    log.emit(if n > 0 { "log_muted" } else { "log_waiting" }, &[("n", n.to_string())]);
+                let current = *mode.lock().unwrap();
+                if last_mode != Some(current) {
+                    // A mute lives as long as the audio session: give Discord its sound back on
+                    // devices this mode leaves alone (changed mode, or muted by an earlier version).
+                    audio::release_untargeted(current);
+                    last_mode = Some(current);
                 }
-                if changed_devices || changed_sessions {
+                let n = audio::set_discord_muted(current, true);
+                if n != muted.swap(n, Ordering::Relaxed) {
+                    log.emit(if n > 0 { "log_muted" } else { "log_waiting" }, &[("n", n.to_string())]);
                     on_change();
                 }
                 match rx.recv_timeout(INTERVAL) {
@@ -105,7 +99,7 @@ impl Engine {
         }
         {
             let _com = ComGuard::new();
-            audio::unprotect();
+            audio::unmute_all();
         }
         self.muted.store(0, Ordering::Relaxed);
         if !quiet {

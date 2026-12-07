@@ -13,6 +13,7 @@ use eframe::egui::{self, pos2, vec2, Align2, Rect, ScrollArea, Ui, UiBuilder};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Language,
+    Mode,
     Background,
     Done,
     Dashboard,
@@ -51,11 +52,8 @@ impl App {
     pub fn muted(&self) -> usize {
         self.state.as_ref().map_or(0, |s| s.muted)
     }
-    pub fn outputs(&self) -> Vec<crate::ipc::protocol::OutputState> {
-        self.state.as_ref().map(|s| s.outputs.clone()).unwrap_or_default()
-    }
-    pub fn devices(&self) -> usize {
-        self.state.as_ref().map_or(0, |s| s.devices)
+    pub fn update(&self) -> crate::update::UpdateInfo {
+        self.state.as_ref().map(|s| s.update.clone()).unwrap_or_default()
     }
     pub fn version(&self) -> String {
         self.state.as_ref().map(|s| s.version.clone()).unwrap_or_default()
@@ -146,6 +144,7 @@ impl eframe::App for App {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.vertical_centered(|ui| match self.screen {
                     Screen::Language => setup::language(self, ui),
+                    Screen::Mode => setup::mode(self, ui),
                     Screen::Background => setup::background(self, ui),
                     Screen::Done => setup::done(self, ui),
                     Screen::Dashboard => dashboard::show(self, ui),

@@ -1,5 +1,6 @@
-use crate::config::{Config, Lang};
+use crate::config::{Config, Lang, Mode};
 use crate::events::Event;
+use crate::update::UpdateInfo;
 use serde::{Deserialize, Serialize};
 
 /// Where the daemon advertises how to reach it.
@@ -15,10 +16,14 @@ pub enum Cmd {
     /// Only fetch the state.
     State,
     SetLanguage(Lang),
+    SetMode(Mode),
     SetAutostart(bool),
     SetProtection(bool),
-    /// `None` = protect every original output (automatic).
-    SetOutputs(Option<Vec<String>>),
+    SetAutoUpdate(bool),
+    /// Look for a newer release now (and download it).
+    CheckUpdate,
+    /// Run the downloaded installer (the app quits and comes back updated).
+    InstallUpdate,
     CompleteSetup,
     Diagnose,
     Quit,
@@ -32,25 +37,14 @@ pub struct Request {
     pub command: Cmd,
 }
 
-/// An output the user can choose, and whether it is currently protected.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct OutputState {
-    pub id: String,
-    pub name: String,
-    pub selected: bool,
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct State {
     pub config: Config,
     pub running: bool,
-    /// Discord sessions currently muted.
     pub muted: usize,
-    /// Protected endpoints found on the last pass (0 usually means Sonar is not running).
-    pub devices: usize,
-    /// Original outputs available right now.
-    pub outputs: Vec<OutputState>,
     pub version: String,
+    #[serde(default)]
+    pub update: UpdateInfo,
     pub events: Vec<Event>,
     pub last_seq: u64,
 }
@@ -61,11 +55,11 @@ mod tests {
 
     #[test]
     fn wire_format_is_stable() {
-        let req = Request { token: "t".into(), since: 7, command: Cmd::SetLanguage(Lang::PtBr) };
+        let req = Request { token: "t".into(), since: 7, command: Cmd::SetMode(crate::config::Mode::Headset) };
         let json = serde_json::to_string(&req).unwrap();
-        assert_eq!(json, r#"{"token":"t","since":7,"command":{"cmd":"SetLanguage","arg":"pt-BR"}}"#);
+        assert_eq!(json, r#"{"token":"t","since":7,"command":{"cmd":"SetMode","arg":"headset"}}"#);
         let back: Request = serde_json::from_str(&json).unwrap();
-        assert!(matches!(back.command, Cmd::SetLanguage(Lang::PtBr)));
+        assert!(matches!(back.command, Cmd::SetMode(crate::config::Mode::Headset)));
         let unit: Request = serde_json::from_str(r#"{"token":"t","since":0,"command":{"cmd":"State"}}"#).unwrap();
         assert!(matches!(unit.command, Cmd::State));
     }

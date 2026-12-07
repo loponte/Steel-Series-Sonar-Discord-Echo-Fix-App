@@ -4,30 +4,28 @@
 mod memory;
 mod tray;
 
-use crate::config::{Config, Lang};
+use crate::config::{Config, Lang, Mode};
 use crate::engine::Engine;
 use crate::events::{EventLog, Sink};
-use crate::ipc::protocol::{Cmd, OutputState, State};
+use crate::ipc::protocol::{Cmd, State};
 use crate::ipc::server::{self, Handler};
+use crate::update::{UpdateInfo, Updater};
 use crate::{audio, autostart, single_instance};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{PostThreadMessageW, WM_APP};
 
 pub const MSG_REFRESH: u32 = WM_APP + 1;
 pub const MSG_QUIT: u32 = WM_APP + 2;
 
-const OUTPUTS_TTL: Duration = Duration::from_secs(2);
-
 /// State shared by the tray thread and the IPC threads.
 pub struct Ctx {
     config: Mutex<Config>,
     engine: Mutex<Engine>,
     log: Arc<EventLog>,
+    updater: Arc<Updater>,
     main_thread: u32,
-    /// Available outputs, refreshed at most every few seconds (enumerating endpoints is not free).
-    outputs_cache: Mutex<Option<(Instant, Vec<audio::OutputInfo>)>>,
 }
 
 impl Ctx {
@@ -35,6 +33,10 @@ impl Ctx {
         unsafe {
             let _ = PostThreadMessageW(self.main_thread, msg, Default::default(), Default::default());
         }
+    }
+
+    pub fn config(&self) -> Config {
+        self.config.lock().unwrap().clone()
     }
 
     pub fn running(&self) -> bool {
@@ -66,41 +68,37 @@ impl Ctx {
         self.post(MSG_QUIT);
     }
 
-    fn available_outputs(&self) -> Vec<audio::OutputInfo> {
-        let mut cache = self.outputs_cache.lock().unwrap();
-        if let Some((at, list)) = cache.as_ref() {
-            if at.elapsed() < OUTPUTS_TTL {
-                return list.clone();
+    pub fn update_info(&self) -> UpdateInfo {
+        self.updater.info()
+    }
+
+    /// Looks for a newer release in the background and refreshes the UI when done.
+    pub fn check_update(&self) {
+        let (updater, thread) = (self.updater.clone(), self.main_thread);
+        std::thread::spawn(move || {
+            updater.refresh();
+            unsafe {
+                let _ = PostThreadMessageW(thread, MSG_REFRESH, Default::default(), Default::default());
             }
+        });
+    }
+
+    /// Runs the downloaded installer and quits so it can replace this exe.
+    pub fn install_update(&self) {
+        if self.updater.apply() {
+            self.quit();
         }
-        let list = {
-            let _com = audio::ComGuard::new();
-            audio::list_outputs()
-        };
-        *cache = Some((Instant::now(), list.clone()));
-        list
     }
 
     fn snapshot(&self, since: u64) -> State {
         let (events, last_seq) = self.log.since(since);
-        let config = self.config.lock().unwrap().clone();
-        let outputs = self
-            .available_outputs()
-            .into_iter()
-            .map(|o| OutputState {
-                selected: config.outputs.as_ref().is_none_or(|ids| ids.contains(&o.id)),
-                id: o.id,
-                name: o.name,
-            })
-            .collect();
         let engine = self.engine.lock().unwrap();
         State {
-            config,
-            outputs,
+            config: self.config.lock().unwrap().clone(),
             running: engine.is_running(),
             muted: engine.muted(),
-            devices: engine.devices(),
             version: env!("CARGO_PKG_VERSION").to_string(),
+            update: self.updater.info(),
             events,
             last_seq,
         }
@@ -118,15 +116,18 @@ impl Handler for Ctx {
         match cmd {
             Cmd::State => {}
             Cmd::SetLanguage(lang) => self.update_config(|c| c.language = Some(lang)),
+            Cmd::SetMode(mode) => {
+                self.update_config(|c| c.mode = mode);
+                self.engine.lock().unwrap().set_mode(mode);
+            }
             Cmd::SetAutostart(on) => {
                 self.update_config(|c| c.autostart = on);
                 autostart::set(on);
             }
             Cmd::SetProtection(on) => self.set_protection(on),
-            Cmd::SetOutputs(outputs) => {
-                self.update_config(|c| c.outputs = outputs.clone());
-                self.engine.lock().unwrap().set_outputs(outputs);
-            }
+            Cmd::SetAutoUpdate(on) => self.update_config(|c| c.auto_update = on),
+            Cmd::CheckUpdate => self.check_update(),
+            Cmd::InstallUpdate => self.install_update(),
             Cmd::CompleteSetup => {
                 let autostart_on = {
                     let mut cfg = self.config.lock().unwrap();
@@ -139,9 +140,9 @@ impl Handler for Ctx {
                 self.set_protection(true);
             }
             Cmd::Diagnose => {
-                let (log, outputs) = (self.log.clone(), self.config.lock().unwrap().outputs.clone());
+                let (log, mode): (Arc<EventLog>, Mode) = (self.log.clone(), self.config().mode);
                 log.emit("diag_start", &[]);
-                std::thread::spawn(move || audio::diagnose(&*log, &outputs));
+                std::thread::spawn(move || audio::diagnose(&*log, mode));
             }
             Cmd::Quit => self.quit(),
         }
@@ -165,15 +166,10 @@ pub fn run() {
     let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || unsafe {
         let _ = PostThreadMessageW(main_thread, MSG_REFRESH, Default::default(), Default::default());
     });
-    let engine = Engine::new(config.outputs.clone(), log.clone(), notify);
+    let engine = Engine::new(config.mode, log.clone(), notify);
     let start = config.setup_done && config.protection;
-    let ctx = Arc::new(Ctx {
-        config: Mutex::new(config),
-        engine: Mutex::new(engine),
-        log,
-        main_thread,
-        outputs_cache: Mutex::new(None),
-    });
+    let updater = Arc::new(Updater::new(log.clone()));
+    let ctx = Arc::new(Ctx { config: Mutex::new(config), engine: Mutex::new(engine), log, updater, main_thread });
     if start {
         ctx.engine.lock().unwrap().start();
     }
@@ -182,6 +178,24 @@ pub fn run() {
         return;
     }
     memory::keep_trimmed();
+    spawn_update_checks(ctx.clone());
     tray::run(ctx.clone());
     ctx.engine.lock().unwrap().stop(true);
+}
+
+/// First check shortly after start, then every few hours (only while the setting is on).
+fn spawn_update_checks(ctx: Arc<Ctx>) {
+    const FIRST: Duration = Duration::from_secs(30);
+    const EVERY: Duration = Duration::from_secs(6 * 3600);
+    // Installers downloaded by a previous version are no longer needed.
+    let _ = std::fs::remove_dir_all(crate::config::data_dir().join("update"));
+    std::thread::spawn(move || {
+        std::thread::sleep(FIRST);
+        loop {
+            if ctx.config().auto_update {
+                ctx.check_update();
+            }
+            std::thread::sleep(EVERY);
+        }
+    });
 }

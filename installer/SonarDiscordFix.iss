@@ -57,8 +57,15 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchApp}"; Flags: nowait postinstall skipifsilent
+; Self-update (the app runs this installer with /UPDATE=1): bring the tray service back.
+Filename: "{app}\{#AppExe}"; Parameters: "--background"; Flags: nowait; Check: IsSelfUpdate
 
 [Code]
+function IsSelfUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
 procedure StopRunningApp();
 var
   ResultCode: Integer;
