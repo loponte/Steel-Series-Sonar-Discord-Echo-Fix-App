@@ -1,4 +1,4 @@
-use crate::config::{Config, IconTheme, Lang, Mode};
+use crate::config::{Config, Lang};
 use crate::events::Event;
 use serde::{Deserialize, Serialize};
 
@@ -15,8 +15,6 @@ pub enum Cmd {
     /// Only fetch the state.
     State,
     SetLanguage(Lang),
-    SetMode(Mode),
-    SetIcon(IconTheme),
     SetAutostart(bool),
     SetProtection(bool),
     CompleteSetup,
@@ -36,7 +34,10 @@ pub struct Request {
 pub struct State {
     pub config: Config,
     pub running: bool,
+    /// Discord sessions currently muted.
     pub muted: usize,
+    /// Protected endpoints found on the last pass (0 usually means Sonar is not running).
+    pub devices: usize,
     pub version: String,
     pub events: Vec<Event>,
     pub last_seq: u64,
@@ -48,11 +49,11 @@ mod tests {
 
     #[test]
     fn wire_format_is_stable() {
-        let req = Request { token: "t".into(), since: 7, command: Cmd::SetMode(crate::config::Mode::Headset) };
+        let req = Request { token: "t".into(), since: 7, command: Cmd::SetLanguage(Lang::PtBr) };
         let json = serde_json::to_string(&req).unwrap();
-        assert_eq!(json, r#"{"token":"t","since":7,"command":{"cmd":"SetMode","arg":"headset"}}"#);
+        assert_eq!(json, r#"{"token":"t","since":7,"command":{"cmd":"SetLanguage","arg":"pt-BR"}}"#);
         let back: Request = serde_json::from_str(&json).unwrap();
-        assert!(matches!(back.command, Cmd::SetMode(crate::config::Mode::Headset)));
+        assert!(matches!(back.command, Cmd::SetLanguage(Lang::PtBr)));
         let unit: Request = serde_json::from_str(r#"{"token":"t","since":0,"command":{"cmd":"State"}}"#).unwrap();
         assert!(matches!(unit.command, Cmd::State));
     }

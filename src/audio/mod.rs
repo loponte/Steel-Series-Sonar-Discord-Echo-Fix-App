@@ -1,13 +1,14 @@
-//! Windows Core Audio (WASAPI): find the render devices of a protection mode and mute
-//! Discord's audio sessions on them.
+//! Windows Core Audio (WASAPI): find the endpoints Discord must be muted on (see
+//! [`matching`]) and mute Discord's audio sessions there.
 
 mod devices;
 mod matching;
 mod processes;
 mod sessions;
 
-use crate::config::Mode;
 use crate::events::Sink;
+use matching::Role;
+use std::collections::HashSet;
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
 
 /// Initializes COM for the current thread (multithreaded apartment) until dropped.
@@ -28,77 +29,93 @@ impl Drop for ComGuard {
     }
 }
 
-/// Mutes/unmutes every Discord session on the devices covered by `mode`.
-/// Returns how many sessions were touched. Requires COM on the calling thread.
-pub fn set_discord_muted(mode: Mode, mute: bool) -> usize {
-    let pids = processes::discord_pids(&processes::snapshot());
-    if pids.is_empty() {
-        return 0;
-    }
-    let Ok(devs) = devices::list_render() else { return 0 };
-    let mut total = 0;
-    for dev in devs.iter().filter(|d| matching::is_target(&d.name, mode)) {
+/// Result of one protection pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pass {
+    /// Protected endpoints found right now (0 usually means Sonar is not running).
+    pub devices: usize,
+    /// Discord sessions muted/unmuted.
+    pub sessions: usize,
+}
+
+fn discord_pids() -> HashSet<u32> {
+    processes::discord_pids(&processes::snapshot())
+}
+
+/// Mutes/unmutes Discord on every protected endpoint. Requires COM on the calling thread.
+pub fn protect(mute: bool) -> Pass {
+    let pids = discord_pids();
+    let Ok(devs) = devices::list_render() else { return Pass::default() };
+    let mut pass = Pass::default();
+    for dev in devs.iter().filter(|d| matching::is_target(&d.name)) {
+        pass.devices += 1;
+        if pids.is_empty() {
+            continue;
+        }
         let Ok(list) = sessions::list(&dev.raw) else { continue };
         for s in list.iter().filter(|s| pids.contains(&s.pid)) {
             if s.set_mute(mute) {
-                total += 1;
+                pass.sessions += 1;
             }
         }
     }
-    total
+    pass
 }
 
-pub fn unmute_all() {
-    set_discord_muted(Mode::Both, false);
+pub fn unprotect() {
+    protect(false);
 }
 
-/// Manual "detect and fix": lists the devices/sessions, then tries one mute pass.
-pub fn diagnose(sink: &dyn Sink, mode: Mode) {
+/// Earlier releases also muted Discord on Sonar's Chat/Gaming/Media/Aux outputs, which is
+/// where the user hears Discord. A mute lives as long as the session, so give that sound
+/// back once when the protection starts.
+pub fn release_sonar_outputs() {
+    let pids = discord_pids();
+    if pids.is_empty() {
+        return;
+    }
+    let Ok(devs) = devices::list_render() else { return };
+    for dev in devs.iter().filter(|d| matching::classify(&d.name) == Role::SonarOutput) {
+        let Ok(list) = sessions::list(&dev.raw) else { continue };
+        for s in list.iter().filter(|s| pids.contains(&s.pid) && s.is_muted()) {
+            s.set_mute(false);
+        }
+    }
+}
+
+/// Manual "detect and fix": lists the outputs and Discord's sessions, then runs one pass.
+pub fn diagnose(sink: &dyn Sink) {
     let _com = ComGuard::new();
-    let procs = processes::snapshot();
-    let pids = processes::discord_pids(&procs);
+    let pids = discord_pids();
     if pids.is_empty() {
         sink.emit("diag_no_discord", &[]);
         return;
     }
     let mut sorted: Vec<_> = pids.iter().copied().collect();
     sorted.sort_unstable();
-    let pid_list = sorted.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
-    sink.emit("diag_discord", &[("pids", pid_list)]);
+    sink.emit("diag_discord", &[("pids", sorted.iter().map(u32::to_string).collect::<Vec<_>>().join(", "))]);
 
     let Ok(devs) = devices::list_render() else {
         sink.emit("diag_enum_fail", &[]);
         return;
     };
-    let mut targets = Vec::new();
-    for dev in &devs {
-        let is_target = matching::is_target(&dev.name, mode);
-        let mark = if is_target { ">>" } else { "  " };
-        sink.emit("raw", &[("text", format!("{mark} {}", dev.name))]);
-        if is_target {
-            targets.push(dev);
-        }
-    }
-    if targets.is_empty() {
+    let targets = devs.iter().filter(|d| matching::is_target(&d.name)).count();
+    if targets == 0 {
         sink.emit("diag_no_devices", &[]);
         return;
     }
-    sink.emit("diag_devices", &[("n", targets.len().to_string())]);
+    sink.emit("diag_devices", &[("n", targets.to_string())]);
 
-    for dev in targets {
+    for dev in &devs {
+        let mark = if matching::is_target(&dev.name) { ">>" } else { "  " };
+        sink.emit("raw", &[("text", format!("{mark} {}", dev.name))]);
         let Ok(list) = sessions::list(&dev.raw) else { continue };
-        for s in &list {
-            let name = procs
-                .iter()
-                .find(|p| p.pid == s.pid)
-                .map(|p| p.name.clone())
-                .unwrap_or_else(|| format!("PID {}", s.pid));
-            let tag = if pids.contains(&s.pid) { "DISCORD " } else { "" };
+        for s in list.iter().filter(|s| pids.contains(&s.pid)) {
             let state = if s.is_muted() { "muted" } else { "active" };
-            sink.emit("raw", &[("text", format!("   [{}] {tag}{name} ({state})", dev.name))]);
+            sink.emit("raw", &[("text", format!("      Discord ({state})"))]);
         }
     }
 
-    let n = set_discord_muted(mode, true);
-    sink.emit(if n > 0 { "diag_muted" } else { "diag_none_muted" }, &[("n", n.to_string())]);
+    let pass = protect(true);
+    sink.emit(if pass.sessions > 0 { "diag_muted" } else { "diag_none_muted" }, &[("n", pass.sessions.to_string())]);
 }

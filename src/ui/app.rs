@@ -13,7 +13,6 @@ use eframe::egui::{self, pos2, vec2, Align2, Rect, ScrollArea, Ui, UiBuilder};
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
     Language,
-    Mode,
     Background,
     Done,
     Dashboard,
@@ -52,6 +51,9 @@ impl App {
     pub fn muted(&self) -> usize {
         self.state.as_ref().map_or(0, |s| s.muted)
     }
+    pub fn devices(&self) -> usize {
+        self.state.as_ref().map_or(0, |s| s.devices)
+    }
     pub fn version(&self) -> String {
         self.state.as_ref().map(|s| s.version.clone()).unwrap_or_default()
     }
@@ -80,7 +82,7 @@ impl App {
         let galley = p.layout_no_wrap(text.to_owned(), theme::medium(14.0), theme::QUOTE);
         let total = 22.0 + 10.0 + galley.size().x;
         let x = rect.center().x - total / 2.0;
-        paint_orb(p, pos2(x + 11.0, rect.top() + 26.0), 22.0, self.cfg().icon, self.running());
+        paint_orb(p, pos2(x + 11.0, rect.top() + 26.0), 22.0, self.running());
         p.galley(pos2(x + 32.0, rect.top() + 26.0 - galley.size().y / 2.0), galley, theme::QUOTE);
     }
 
@@ -141,7 +143,6 @@ impl eframe::App for App {
             ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.vertical_centered(|ui| match self.screen {
                     Screen::Language => setup::language(self, ui),
-                    Screen::Mode => setup::mode(self, ui),
                     Screen::Background => setup::background(self, ui),
                     Screen::Done => setup::done(self, ui),
                     Screen::Dashboard => dashboard::show(self, ui),

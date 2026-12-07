@@ -4,7 +4,7 @@
 mod memory;
 mod tray;
 
-use crate::config::{Config, Lang, Mode};
+use crate::config::{Config, Lang};
 use crate::engine::Engine;
 use crate::events::{EventLog, Sink};
 use crate::ipc::protocol::{Cmd, State};
@@ -30,10 +30,6 @@ impl Ctx {
         unsafe {
             let _ = PostThreadMessageW(self.main_thread, msg, Default::default(), Default::default());
         }
-    }
-
-    pub fn config(&self) -> Config {
-        self.config.lock().unwrap().clone()
     }
 
     pub fn running(&self) -> bool {
@@ -72,6 +68,7 @@ impl Ctx {
             config: self.config.lock().unwrap().clone(),
             running: engine.is_running(),
             muted: engine.muted(),
+            devices: engine.devices(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             events,
             last_seq,
@@ -90,11 +87,6 @@ impl Handler for Ctx {
         match cmd {
             Cmd::State => {}
             Cmd::SetLanguage(lang) => self.update_config(|c| c.language = Some(lang)),
-            Cmd::SetMode(mode) => {
-                self.update_config(|c| c.mode = mode);
-                self.engine.lock().unwrap().set_mode(mode);
-            }
-            Cmd::SetIcon(theme) => self.update_config(|c| c.icon = theme),
             Cmd::SetAutostart(on) => {
                 self.update_config(|c| c.autostart = on);
                 autostart::set(on);
@@ -112,9 +104,9 @@ impl Handler for Ctx {
                 self.set_protection(true);
             }
             Cmd::Diagnose => {
-                let (log, mode): (Arc<EventLog>, Mode) = (self.log.clone(), self.config().mode);
+                let log = self.log.clone();
                 log.emit("diag_start", &[]);
-                std::thread::spawn(move || audio::diagnose(&*log, mode));
+                std::thread::spawn(move || audio::diagnose(&*log));
             }
             Cmd::Quit => self.quit(),
         }
@@ -138,7 +130,7 @@ pub fn run() {
     let notify: Arc<dyn Fn() + Send + Sync> = Arc::new(move || unsafe {
         let _ = PostThreadMessageW(main_thread, MSG_REFRESH, Default::default(), Default::default());
     });
-    let engine = Engine::new(config.mode, log.clone(), notify);
+    let engine = Engine::new(log.clone(), notify);
     let start = config.setup_done && config.protection;
     let ctx = Arc::new(Ctx { config: Mutex::new(config), engine: Mutex::new(engine), log, main_thread });
     if start {

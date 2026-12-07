@@ -7,7 +7,7 @@ mod text;
 mod toggle;
 
 pub use capsule::{capsule, nav_item, Cap};
-pub use cards::{glass_card, mode_tile, panel_frame, stat_tile};
+pub use cards::{glass_card, panel_frame, stat_tile};
 pub use orb::paint_orb;
 pub use text::{eyebrow, heading, paragraph};
 pub use toggle::toggle;

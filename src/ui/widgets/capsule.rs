@@ -1,5 +1,4 @@
 use super::cr;
-use crate::config::IconTheme;
 use crate::ui::theme;
 use eframe::egui::{vec2, Align2, CursorIcon, Response, Sense, Stroke, StrokeKind, Ui};
 
@@ -11,11 +10,9 @@ pub enum Cap {
 }
 
 /// Small illuminated capsule: 36 px, fully rounded, 6% blue wash and a hairline edge.
-/// `orb` adds a small app-icon preview on the left (used by the icon picker).
-pub fn capsule(ui: &mut Ui, label: &str, style: Cap, orb: Option<IconTheme>) -> Response {
+pub fn capsule(ui: &mut Ui, label: &str, style: Cap) -> Response {
     let galley = ui.painter().layout_no_wrap(label.to_owned(), theme::medium(14.0), theme::INK);
-    let lead = if orb.is_some() { 26.0 } else { 0.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 32.0 + lead, 36.0), Sense::click());
+    let (rect, resp) = ui.allocate_exact_size(vec2(galley.size().x + 32.0, 36.0), Sense::click());
     let t = ui.ctx().animate_bool_with_time(resp.id.with("hover"), resp.hovered(), 0.15);
     let p = ui.painter();
     let (fill, edge) = match style {
@@ -26,11 +23,7 @@ pub fn capsule(ui: &mut Ui, label: &str, style: Cap, orb: Option<IconTheme>) -> 
     };
     p.rect_filled(rect, cr(18.0), fill);
     p.rect_stroke(rect, cr(18.0), Stroke::new(1.0, edge), StrokeKind::Inside);
-    let mut x = rect.left() + 16.0;
-    if let Some(theme_) = orb {
-        super::paint_orb(p, eframe::egui::pos2(x + 9.0, rect.center().y), 20.0, theme_, true);
-        x += 26.0;
-    }
+    let x = rect.left() + 16.0;
     p.galley(eframe::egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, theme::INK);
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }

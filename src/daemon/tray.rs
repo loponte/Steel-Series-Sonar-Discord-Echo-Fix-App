@@ -30,7 +30,7 @@ fn texts(ctx: &Ctx, items: &Items, tray: &TrayIcon) {
     items.quit.set_text(i18n::t(lang, "tray_quit"));
     let state = i18n::t(lang, if running { "tray_on" } else { "tray_off" });
     let _ = tray.set_tooltip(Some(format!("Sonar Discord Fix — {state}")));
-    let rgba = icons::render(ctx.config().icon, running, ICON_SIZE);
+    let rgba = icons::render(running, ICON_SIZE);
     if let Ok(icon) = Icon::from_rgba(rgba, ICON_SIZE, ICON_SIZE) {
         let _ = tray.set_icon(Some(icon));
     }
@@ -45,8 +45,7 @@ pub fn run(ctx: Arc<Ctx>) {
     let menu = Menu::new();
     let _ = menu.append_items(&[&items.open, &items.toggle, &PredefinedMenuItem::separator(), &items.quit]);
 
-    let icon = Icon::from_rgba(icons::render(ctx.config().icon, ctx.running(), ICON_SIZE), ICON_SIZE, ICON_SIZE)
-        .expect("tray icon");
+    let icon = Icon::from_rgba(icons::render(ctx.running(), ICON_SIZE), ICON_SIZE, ICON_SIZE).expect("tray icon");
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false)

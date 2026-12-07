@@ -13,45 +13,22 @@ pub enum Lang {
     En,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    Microphone,
-    Headset,
-    Both,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum IconTheme {
-    Light,
-    Dark,
-}
-
+/// Unknown keys in an existing file (e.g. the old `mode` and `icon`) are ignored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
     /// `None` until the user picks one in the first-run setup.
     pub language: Option<Lang>,
-    pub mode: Mode,
     /// Launch with Windows, hidden in the tray.
     pub autostart: bool,
     /// Protection on/off (kept across restarts).
     pub protection: bool,
-    pub icon: IconTheme,
     pub setup_done: bool,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Self {
-            language: None,
-            mode: Mode::Both,
-            autostart: true,
-            protection: true,
-            icon: IconTheme::Light,
-            setup_done: false,
-        }
+        Self { language: None, autostart: true, protection: true, setup_done: false }
     }
 }
 
@@ -86,26 +63,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_config_written_by_the_python_releases() {
+    fn reads_configs_written_by_earlier_releases() {
+        // v2/v3.0 also stored `mode` and `icon`; they are simply ignored now.
         let old = r#"{"language":"pt-BR","mode":"headset","autostart":false,"protection":true,"icon":"dark","setup_done":true}"#;
         let cfg: Config = serde_json::from_str(old).unwrap();
         assert_eq!(cfg.language, Some(Lang::PtBr));
-        assert_eq!(cfg.mode, Mode::Headset);
-        assert_eq!(cfg.icon, IconTheme::Dark);
-        assert!(cfg.setup_done && !cfg.autostart);
+        assert!(cfg.setup_done && !cfg.autostart && cfg.protection);
     }
 
     #[test]
     fn missing_or_partial_files_fall_back_to_defaults() {
         let cfg: Config = serde_json::from_str(r#"{"language":"en"}"#).unwrap();
         assert_eq!(cfg.language, Some(Lang::En));
-        assert_eq!(cfg.mode, Mode::Both);
-        assert!(!cfg.setup_done);
+        assert!(!cfg.setup_done && cfg.autostart);
     }
 
     #[test]
     fn roundtrip() {
-        let cfg = Config { language: Some(Lang::En), mode: Mode::Microphone, ..Config::default() };
+        let cfg = Config { language: Some(Lang::En), setup_done: true, ..Config::default() };
         let back: Config = serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
         assert_eq!(cfg, back);
     }

@@ -1,9 +1,8 @@
-use super::{mode_keys, MODES};
-use crate::config::{IconTheme, Lang};
+use crate::config::Lang;
 use crate::ipc::protocol::Cmd;
 use crate::ui::app::App;
 use crate::ui::theme;
-use crate::ui::widgets::{capsule, eyebrow, heading, mode_tile, panel_frame, toggle, Cap};
+use crate::ui::widgets::{capsule, eyebrow, heading, panel_frame, toggle, Cap};
 use eframe::egui::{vec2, Align, Layout, RichText, Ui};
 
 const COLUMN: f32 = 604.0;
@@ -42,29 +41,8 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         ui.horizontal(|ui| {
             for (lang, label) in [(Lang::PtBr, "Português (Brasil)"), (Lang::En, "English")] {
                 let style = if cfg.language == Some(lang) { Cap::Primary } else { Cap::Normal };
-                if capsule(ui, label, style, None).clicked() {
+                if capsule(ui, label, style).clicked() {
                     app.send(Cmd::SetLanguage(lang));
-                }
-            }
-        });
-
-        section(ui, &app.t("set_mode"));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            for m in MODES {
-                let title = app.t(mode_keys(m).0);
-                if mode_tile(ui, vec2(196.0, 172.0), m, &title, None, None, cfg.mode == m).clicked() && cfg.mode != m {
-                    app.send(Cmd::SetMode(m));
-                }
-            }
-        });
-
-        section(ui, &app.t("set_icon"));
-        ui.horizontal(|ui| {
-            for (theme_, key) in [(IconTheme::Light, "icon_light"), (IconTheme::Dark, "icon_dark")] {
-                let style = if cfg.icon == theme_ { Cap::Primary } else { Cap::Normal };
-                if capsule(ui, &app.t(key), style, Some(theme_)).clicked() {
-                    app.send(Cmd::SetIcon(theme_));
                 }
             }
         });
@@ -84,7 +62,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
         });
 
         ui.add_space(24.0);
-        if capsule(ui, &app.t("quit"), Cap::Normal, None).clicked() {
+        if capsule(ui, &app.t("quit"), Cap::Normal).clicked() {
             app.send(Cmd::Quit);
         }
         ui.add_space(18.0);

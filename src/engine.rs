@@ -1,19 +1,18 @@
-//! Background protection loop: keeps Discord muted on the selected devices.
+//! Background protection loop: keeps Discord muted on the protected outputs.
 
-use crate::audio::{self, ComGuard};
-use crate::config::Mode;
+use crate::audio::{self, ComGuard, Pass};
 use crate::events::{EventLog, Sink};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 const INTERVAL: Duration = Duration::from_secs(1);
 
 pub struct Engine {
-    mode: Arc<Mutex<Mode>>,
     muted: Arc<AtomicUsize>,
+    devices: Arc<AtomicUsize>,
     running: Arc<AtomicBool>,
     stop_tx: Option<Sender<()>>,
     handle: Option<JoinHandle<()>>,
@@ -22,10 +21,10 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new(mode: Mode, log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn new(log: Arc<EventLog>, on_change: Arc<dyn Fn() + Send + Sync>) -> Self {
         Self {
-            mode: Arc::new(Mutex::new(mode)),
             muted: Arc::new(AtomicUsize::new(0)),
+            devices: Arc::new(AtomicUsize::new(0)),
             running: Arc::new(AtomicBool::new(false)),
             stop_tx: None,
             handle: None,
@@ -38,17 +37,14 @@ impl Engine {
         self.running.load(Ordering::Relaxed)
     }
 
+    /// Discord sessions currently muted.
     pub fn muted(&self) -> usize {
         self.muted.load(Ordering::Relaxed)
     }
 
-    /// Changes the mode; devices that left the selection are released right away.
-    pub fn set_mode(&self, mode: Mode) {
-        *self.mode.lock().unwrap() = mode;
-        if self.is_running() {
-            let _com = ComGuard::new();
-            audio::unmute_all();
-        }
+    /// Protected endpoints found on the last pass.
+    pub fn devices(&self) -> usize {
+        self.devices.load(Ordering::Relaxed)
     }
 
     pub fn start(&mut self) {
@@ -60,15 +56,19 @@ impl Engine {
         let (tx, rx) = mpsc::channel::<()>();
         self.stop_tx = Some(tx);
 
-        let (mode, muted, log, on_change) =
-            (self.mode.clone(), self.muted.clone(), self.log.clone(), self.on_change.clone());
+        let (muted, devices, log, on_change) =
+            (self.muted.clone(), self.devices.clone(), self.log.clone(), self.on_change.clone());
         self.handle = Some(std::thread::spawn(move || {
             let _com = ComGuard::new();
+            audio::release_sonar_outputs();
             loop {
-                let current = *mode.lock().unwrap();
-                let n = audio::set_discord_muted(current, true);
-                if n != muted.swap(n, Ordering::Relaxed) {
+                let Pass { devices: d, sessions: n } = audio::protect(true);
+                let changed_devices = d != devices.swap(d, Ordering::Relaxed);
+                let changed_sessions = n != muted.swap(n, Ordering::Relaxed);
+                if changed_sessions {
                     log.emit(if n > 0 { "log_muted" } else { "log_waiting" }, &[("n", n.to_string())]);
+                }
+                if changed_devices || changed_sessions {
                     on_change();
                 }
                 match rx.recv_timeout(INTERVAL) {
@@ -92,7 +92,7 @@ impl Engine {
         }
         {
             let _com = ComGuard::new();
-            audio::unmute_all();
+            audio::unprotect();
         }
         self.muted.store(0, Ordering::Relaxed);
         if !quiet {

@@ -1,8 +1,6 @@
 //! The orb icon: flat colors, ring + dark gap + core + one highlight. Flat shapes stay
 //! sharp at 16-32 px (gradients and glow blur at that size). Rasterized at runtime so the
-//! tray, window and UI previews share one definition.
-
-use crate::config::IconTheme;
+//! tray, window and in-app orbs share one definition.
 
 pub type Rgb = [u8; 3];
 
@@ -15,13 +13,12 @@ pub struct Palette {
 
 pub const CANVAS: Rgb = [5, 6, 15];
 
-pub fn palette(theme: IconTheme, active: bool) -> Palette {
-    let p = |ring, core, spot| Palette { ring, core, spot };
-    match (theme, active) {
-        (IconTheme::Light, true) => p([194, 204, 255], [152, 192, 239], [216, 236, 248]),
-        (IconTheme::Light, false) => p([129, 137, 155], [110, 118, 136], [150, 158, 176]),
-        (IconTheme::Dark, true) => p([86, 100, 158], [28, 42, 92], [96, 128, 205]),
-        (IconTheme::Dark, false) => p([52, 58, 76], [34, 38, 52], [66, 72, 92]),
+/// Frost-blue orb when protecting, dim blue-gray when paused.
+pub fn palette(active: bool) -> Palette {
+    if active {
+        Palette { ring: [194, 204, 255], core: [152, 192, 239], spot: [216, 236, 248] }
+    } else {
+        Palette { ring: [129, 137, 155], core: [110, 118, 136], spot: [150, 158, 176] }
     }
 }
 
@@ -32,8 +29,8 @@ pub const R_CORE: f32 = 0.325;
 pub const R_SPOT: f32 = 0.105;
 
 /// RGBA pixels (straight alpha), `size` x `size`, 4x4 supersampled.
-pub fn render(theme: IconTheme, active: bool, size: u32) -> Vec<u8> {
-    let pal = palette(theme, active);
+pub fn render(active: bool, size: u32) -> Vec<u8> {
+    let pal = palette(active);
     let spot_c = (0.5 - R_CORE * 0.38, 0.5 - R_CORE * 0.42);
     let n = 4u32;
     let mut out = Vec::with_capacity((size * size * 4) as usize);
@@ -80,7 +77,7 @@ mod tests {
 
     #[test]
     fn render_has_the_requested_size_and_transparent_corners() {
-        let px = render(IconTheme::Light, true, 32);
+        let px = render(true, 32);
         assert_eq!(px.len(), 32 * 32 * 4);
         assert_eq!(px[3], 0, "top-left corner must be transparent");
         let center = (16 * 32 + 16) * 4;
@@ -88,17 +85,8 @@ mod tests {
     }
 
     #[test]
-    fn themes_and_states_have_distinct_cores() {
-        let cores = [
-            palette(IconTheme::Light, true).core,
-            palette(IconTheme::Light, false).core,
-            palette(IconTheme::Dark, true).core,
-            palette(IconTheme::Dark, false).core,
-        ];
-        for i in 0..cores.len() {
-            for j in i + 1..cores.len() {
-                assert_ne!(cores[i], cores[j]);
-            }
-        }
+    fn active_and_paused_look_different() {
+        assert_ne!(palette(true).core, palette(false).core);
+        assert_ne!(render(true, 16), render(false, 16));
     }
 }

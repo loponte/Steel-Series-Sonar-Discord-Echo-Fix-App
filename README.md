@@ -9,17 +9,21 @@
 ## English
 
 Stops the echo/feedback loop when you share your screen with audio on Discord while using **SteelSeries Sonar**.
-It mutes Discord's audio sessions on the Sonar / headset devices you choose. You still hear Discord and your mic works normally.
+It mutes Discord's audio sessions on the Sonar microphone and on your original sound output. You still hear Discord and your mic works normally.
 
 A small native Windows app written in Rust: **~4 MB installer, ~4 MB of RAM while running in the tray**, no Edge/WebView/Chrome and no runtime to install.
 
 ### How it works
 
 - The installer starts with a **language picker** (English / Português do Brasil). No administrator rights needed.
-- **First run:** language → what to protect (microphone, headset or both) → finish.
+- **First run:** language → finish. There is nothing to configure about devices.
 - After setup the app **starts with Windows, hidden**, sits in the tray as a glowing orb (bright = protecting, dim = paused) and protects without any click.
 - Closing the window keeps it running in the tray. Left-click the orb to open the window; right-click for *Pause / Quit*.
-- **Settings:** language, protected devices, app icon (light / dark), start with Windows, protection on/off.
+- **Settings:** language, start with Windows, protection on/off.
+
+### What gets muted
+
+While protection is on, Discord is muted on **SteelSeries Sonar - Microphone** and on your **original sound output** (your real speakers/headset: every output that is not a Sonar virtual device) — the same two things you would mute by hand in the Windows volume mixer. Discord is **never** muted on Sonar's Chat/Gaming/Media/Aux outputs, so you keep hearing it.
 
 ### FAQ
 
@@ -66,17 +70,21 @@ To add a language: add `locales/<code>.json` with the same keys (a test checks k
 ## Português (Brasil)
 
 Acaba com o eco/microfonia quando você transmite a tela com áudio no Discord usando o **SteelSeries Sonar**.
-O app silencia o Discord nos dispositivos Sonar / fone que você escolher. Você continua ouvindo o Discord e seu microfone funciona normalmente.
+O app silencia o Discord no microfone do Sonar e na sua saída de som original. Você continua ouvindo o Discord e seu microfone funciona normalmente.
 
 App nativo para Windows escrito em Rust: **instalador de ~4 MB, ~4 MB de RAM rodando na bandeja**, sem Edge/WebView/Chrome e sem runtime para instalar.
 
 ### Como funciona
 
 - O instalador começa com a **escolha do idioma** (English / Português do Brasil). Não precisa de administrador.
-- **Primeira execução:** idioma → o que proteger (microfone, fone ou os dois) → concluir.
+- **Primeira execução:** idioma → concluir. Não há nada para configurar sobre dispositivos.
 - Depois da configuração o app **inicia com o Windows, oculto**, fica na bandeja como uma bolinha luminosa (brilhante = protegendo, apagada = pausado) e protege sem você clicar em nada.
 - Fechar a janela mantém o app rodando na bandeja. Clique na bolinha para abrir a janela; botão direito para *Pausar / Sair*.
-- **Ajustes:** idioma, dispositivos protegidos, ícone do app (claro / escuro), iniciar com o Windows, proteção ligada/desligada.
+- **Ajustes:** idioma, iniciar com o Windows, proteção ligada/desligada.
+
+### O que é silenciado
+
+Com a proteção ligada, o Discord é silenciado no **SteelSeries Sonar - Microphone** e na sua **saída de som original** (seus alto-falantes/fone de verdade: toda saída que não é um dispositivo virtual do Sonar) — as mesmas duas coisas que você silenciaria na mão no mixer de volume do Windows. O Discord **nunca** é silenciado nas saídas Chat/Gaming/Media/Aux do Sonar, então você continua ouvindo.
 
 ### Perguntas frequentes
 

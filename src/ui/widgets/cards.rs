@@ -1,5 +1,4 @@
 use super::cr;
-use crate::config::Mode;
 use crate::ui::{art, theme};
 use eframe::egui::{
     pos2, vec2, Align2, CursorIcon, Frame, Margin, Mesh, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui,
@@ -51,43 +50,6 @@ pub fn glass_card(
         theme::LIGHT,
     );
     p.text(pos2(rect.center().x, rect.bottom() - 26.0), Align2::CENTER_CENTER, sub, theme::body(14.0), theme::MUTED);
-    resp.on_hover_cursor(CursorIcon::PointingHand)
-}
-
-/// Mode picker tile (microphone / headset / both) with its miniature instrument.
-pub fn mode_tile(
-    ui: &mut Ui,
-    size: eframe::egui::Vec2,
-    mode: Mode,
-    title: &str,
-    desc: Option<&str>,
-    badge: Option<&str>,
-    selected: bool,
-) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
-    let t = ui.ctx().animate_bool_with_time(resp.id.with("hover"), resp.hovered(), 0.3);
-    let p = ui.painter();
-    let fill = if selected { theme::layer(0.035) } else { theme::layer(0.01 + 0.015 * t) };
-    p.rect_filled(rect, cr(16.0), fill);
-    let edge = if selected { theme::with_alpha(theme::GLINT, 0.5) } else { theme::edge(0.06 + 0.06 * t) };
-    p.rect_stroke(rect, cr(16.0), Stroke::new(1.0, edge), StrokeKind::Inside);
-    let text_h = if desc.is_some() { 66.0 } else { 44.0 };
-    art::mode_art(&p.with_clip_rect(rect), Rect::from_min_max(rect.min, pos2(rect.max.x, rect.max.y - text_h)), mode);
-    let title_y = rect.bottom() - if desc.is_some() { 42.0 } else { 22.0 };
-    p.text(pos2(rect.center().x, title_y), Align2::CENTER_CENTER, title, theme::heading(16.0), theme::LIGHT);
-    if let Some(d) = desc {
-        p.text(pos2(rect.center().x, rect.bottom() - 20.0), Align2::CENTER_CENTER, d, theme::body(13.0), theme::MUTED);
-    }
-    if let Some(b) = badge {
-        let g = p.layout_no_wrap(b.to_owned(), theme::body(12.0), theme::INK);
-        let r = Rect::from_min_size(
-            pos2(rect.right() - 12.0 - g.size().x - 18.0, rect.top() + 12.0),
-            vec2(g.size().x + 18.0, 22.0),
-        );
-        p.rect_filled(r, cr(11.0), theme::layer(0.06));
-        p.rect_stroke(r, cr(11.0), Stroke::new(1.0, theme::edge(0.12)), StrokeKind::Inside);
-        p.galley(pos2(r.left() + 9.0, r.center().y - g.size().y / 2.0), g, theme::INK);
-    }
     resp.on_hover_cursor(CursorIcon::PointingHand)
 }
 

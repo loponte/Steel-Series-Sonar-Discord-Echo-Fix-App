@@ -51,7 +51,10 @@ impl Backend {
                         worker.logs.lock().unwrap().extend(state.events.iter().cloned());
                         let mut slot = worker.state.lock().unwrap();
                         let differs = slot.as_ref().is_none_or(|old| {
-                            old.config != state.config || old.running != state.running || old.muted != state.muted
+                            old.config != state.config
+                                || old.running != state.running
+                                || old.muted != state.muted
+                                || old.devices != state.devices
                         });
                         changed |= differs;
                         *slot = Some(State { events: Vec::new(), ..state });

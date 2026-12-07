@@ -2,7 +2,6 @@
 //! pulses running along the traces while protection is on.
 
 use super::{art, theme};
-use crate::config::Mode;
 use eframe::egui::{pos2, vec2, Align2, Mesh, Painter, Pos2, Rect, Shape, Stroke, Ui};
 
 const W: f32 = 760.0;
@@ -12,7 +11,7 @@ pub struct Labels<'a> {
     pub discord: &'a str,
     pub chip_state: &'a str,
     pub mic: &'a str,
-    pub headset: &'a str,
+    pub output: &'a str,
 }
 
 fn length(pts: &[Pos2]) -> f32 {
@@ -47,15 +46,13 @@ fn halo(p: &Painter, center: Pos2, rx: f32, ry: f32, alpha: f32) {
     p.add(Shape::mesh(mesh));
 }
 
-pub fn show(ui: &mut Ui, mode: Mode, running: bool, labels: &Labels) {
+pub fn show(ui: &mut Ui, running: bool, labels: &Labels) {
     let width = ui.available_width().min(620.0);
     let s = width / W;
     let (rect, _) = ui.allocate_exact_size(vec2(width, H * s), eframe::egui::Sense::hover());
     let p = ui.painter().with_clip_rect(rect.expand(40.0));
     let t = ui.input(|i| i.time) as f32;
     let at = |x: f32, y: f32| pos2(rect.left() + x * s, rect.top() + y * s);
-    let mic_on = mode != Mode::Headset;
-    let hs_on = mode != Mode::Microphone;
 
     if running {
         let breathe = 0.75 + 0.25 * (t * std::f32::consts::TAU / 6.0).sin();
@@ -66,8 +63,8 @@ pub fn show(ui: &mut Ui, mode: Mode, running: bool, labels: &Labels) {
     // traces (left -> right) and their pulses
     let traces: [(Vec<Pos2>, bool); 3] = [
         (vec![at(178.0, 115.0), at(300.0, 115.0)], true),
-        (vec![at(460.0, 98.0), at(520.0, 98.0), at(536.0, 82.0), at(586.0, 82.0)], mic_on),
-        (vec![at(460.0, 132.0), at(520.0, 132.0), at(536.0, 148.0), at(586.0, 148.0)], hs_on),
+        (vec![at(460.0, 98.0), at(520.0, 98.0), at(536.0, 82.0), at(586.0, 82.0)], true),
+        (vec![at(460.0, 132.0), at(520.0, 132.0), at(536.0, 148.0), at(586.0, 148.0)], true),
     ];
     for (pts, active) in &traces {
         p.add(Shape::line(pts.clone(), Stroke::new(1.0, theme::edge(if *active { 0.18 } else { 0.05 }))));
@@ -97,8 +94,8 @@ pub fn show(ui: &mut Ui, mode: Mode, running: bool, labels: &Labels) {
         );
     };
     node(48.0, 93.0, 130.0, 44.0, labels.discord, true);
-    node(586.0, 60.0, 134.0, 44.0, labels.mic, mic_on);
-    node(586.0, 126.0, 134.0, 44.0, labels.headset, hs_on);
+    node(586.0, 60.0, 134.0, 44.0, labels.mic, true);
+    node(586.0, 126.0, 134.0, 44.0, labels.output, true);
 
     // central chip
     let chip = Rect::from_min_size(at(300.0, 68.0), vec2(160.0 * s, 94.0 * s));
